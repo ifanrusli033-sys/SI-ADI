@@ -1,0 +1,1225 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Absensi SDN 40 Baubau</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+        body {
+            box-sizing: border-box;
+        }
+        
+        .loading-spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .profile-pic-preview {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+    </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="h-full w-full">
+  <div id="app" class="h-full w-full"></div>
+  <script>
+        const defaultConfig = {
+            nama_sekolah: "SDN 40 Baubau",
+            alamat_sekolah: "Baubau, Sulawesi Tenggara",
+            header_absen: "Absensi Guru & Tenaga Pengajar",
+            primary_color: "#2563eb",
+            secondary_color: "#ffffff",
+            text_color: "#1f2937",
+            surface_color: "#f3f4f6",
+            accent_color: "#10b981",
+            font_family: "Inter",
+            font_size: 16
+        };
+
+        let allUsers = [];
+        let allAbsensi = [];
+        let currentUser = null;
+        let currentView = 'login';
+
+        const LOGO_URL = "https://i.ibb.co.com/YFrZGtq2/40-BAUBAU.png";
+        const SCHOOL_LOCATION = {
+            lat: -5.4637,
+            lng: 122.6291,
+            radius: 100
+        };
+
+        const JADWAL_ABSEN = {
+            masuk: {
+                'senin': { start: '05:30', end: '06:50' },
+                'jumat': { start: '05:30', end: '06:50' },
+                'selasa': { start: '06:00', end: '07:00' },
+                'rabu': { start: '06:00', end: '07:00' },
+                'kamis': { start: '06:00', end: '07:00' },
+                'sabtu': { start: '06:00', end: '07:00' }
+            },
+            pulang: {
+                start: '13:30',
+                end: '24:00'
+            }
+        };
+
+        const dataHandler = {
+            onDataChanged(data) {
+                const users = data.filter(d => d.username);
+                const absensi = data.filter(d => d.user_id);
+                
+                allUsers = users;
+                allAbsensi = absensi;
+                
+                render();
+            }
+        };
+
+        async function initializeApp() {
+            const result = await window.dataSdk.init(dataHandler);
+            if (!result.isOk) {
+                console.error("Gagal menginisialisasi sistem");
+            }
+        }
+
+        function render() {
+            const app = document.getElementById('app');
+            const customFont = window.elementSdk?.config?.font_family || defaultConfig.font_family;
+            const baseSize = window.elementSdk?.config?.font_size || defaultConfig.font_size;
+            const primaryColor = window.elementSdk?.config?.primary_color || defaultConfig.primary_color;
+            const secondaryColor = window.elementSdk?.config?.secondary_color || defaultConfig.secondary_color;
+            const textColor = window.elementSdk?.config?.text_color || defaultConfig.text_color;
+            const surfaceColor = window.elementSdk?.config?.surface_color || defaultConfig.surface_color;
+            const accentColor = window.elementSdk?.config?.accent_color || defaultConfig.accent_color;
+            const namaSekolah = window.elementSdk?.config?.nama_sekolah || defaultConfig.nama_sekolah;
+            const alamatSekolah = window.elementSdk?.config?.alamat_sekolah || defaultConfig.alamat_sekolah;
+            const headerAbsen = window.elementSdk?.config?.header_absen || defaultConfig.header_absen;
+            
+            app.style.fontFamily = `${customFont}, -apple-system, BlinkMacSystemFont, sans-serif`;
+            app.style.fontSize = `${baseSize}px`;
+            app.style.backgroundColor = surfaceColor;
+            app.style.color = textColor;
+
+            if (currentView === 'login') {
+                app.innerHTML = renderLoginView(namaSekolah, alamatSekolah, primaryColor, secondaryColor, textColor, baseSize);
+            } else if (currentView === 'register_admin') {
+                app.innerHTML = renderRegisterAdminView(namaSekolah, primaryColor, secondaryColor, textColor, baseSize);
+            } else if (currentView === 'dashboard_admin') {
+                app.innerHTML = renderAdminDashboard(namaSekolah, headerAbsen, primaryColor, secondaryColor, textColor, surfaceColor, accentColor, baseSize);
+            } else if (currentView === 'dashboard_user') {
+                app.innerHTML = renderUserDashboard(namaSekolah, headerAbsen, primaryColor, secondaryColor, textColor, surfaceColor, accentColor, baseSize);
+            } else if (currentView === 'profile') {
+                app.innerHTML = renderProfileView(namaSekolah, primaryColor, secondaryColor, textColor, surfaceColor, baseSize);
+            }
+
+            setupEventListeners();
+        }
+
+        function renderLoginView(namaSekolah, alamatSekolah, primaryColor, secondaryColor, textColor, baseSize) {
+            const hasAdmin = allUsers.some(u => u.role === 'admin');
+            
+            return `
+                <div class="min-h-full w-full flex items-center justify-center p-4" style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColor}dd 100%);">
+                    <div class="w-full max-w-md p-8 rounded-2xl shadow-2xl" style="background-color: ${secondaryColor};">
+                        <div class="text-center mb-8">
+                            <img src="${LOGO_URL}" alt="Logo ${namaSekolah}" class="w-24 h-24 mx-auto mb-4 rounded-full shadow-lg" onerror="this.style.display='none';">
+                            <h1 class="font-bold mb-2" style="font-size: ${baseSize * 1.75}px; color: ${textColor};">${namaSekolah}</h1>
+                            <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">${alamatSekolah}</p>
+                        </div>
+                        
+                        ${!hasAdmin ? `
+                            <div class="mb-6 p-4 rounded-lg" style="background-color: ${primaryColor}22; border-left: 4px solid ${primaryColor};">
+                                <p style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Belum ada admin. Silakan buat akun admin terlebih dahulu.</p>
+                            </div>
+                        ` : ''}
+                        
+                        <form id="loginForm" class="space-y-4">
+                            <div>
+                                <label for="username" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Username</label>
+                                <input 
+                                    type="text" 
+                                    id="username" 
+                                    required
+                                    class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none transition-colors"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33; background-color: ${secondaryColor};"
+                                    placeholder="Masukkan username"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="password" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Password</label>
+                                <input 
+                                    type="password" 
+                                    id="password" 
+                                    required
+                                    class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none transition-colors"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33; background-color: ${secondaryColor};"
+                                    placeholder="Masukkan password"
+                                />
+                            </div>
+                            
+                            <button 
+                                type="submit" 
+                                class="w-full py-3 rounded-lg font-semibold transition-all hover:shadow-lg"
+                                style="background-color: ${primaryColor}; color: ${secondaryColor}; font-size: ${baseSize}px;"
+                            >
+                                Masuk
+                            </button>
+                        </form>
+                        
+                        ${!hasAdmin ? `
+                            <button 
+                                id="btnRegisterAdmin"
+                                class="w-full mt-4 py-3 rounded-lg font-semibold transition-all"
+                                style="background-color: transparent; color: ${primaryColor}; border: 2px solid ${primaryColor}; font-size: ${baseSize}px;"
+                            >
+                                Buat Akun Admin
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderRegisterAdminView(namaSekolah, primaryColor, secondaryColor, textColor, baseSize) {
+            return `
+                <div class="min-h-full w-full flex items-center justify-center p-4 overflow-auto" style="background: linear-gradient(135deg, ${primaryColor} 0%, ${primaryColor}dd 100%);">
+                    <div class="w-full max-w-md p-8 rounded-2xl shadow-2xl my-8" style="background-color: ${secondaryColor};">
+                        <div class="text-center mb-6">
+                            <img src="${LOGO_URL}" alt="Logo ${namaSekolah}" class="w-20 h-20 mx-auto mb-4 rounded-full shadow-lg" onerror="this.style.display='none';">
+                            <h2 class="font-bold" style="font-size: ${baseSize * 1.5}px; color: ${textColor};">Buat Akun Admin</h2>
+                        </div>
+                        
+                        <form id="registerAdminForm" class="space-y-4">
+                            <div class="text-center mb-4">
+                                <div class="relative inline-block">
+                                    <img id="previewFoto" src="" alt="Foto Profil" class="profile-pic-preview mx-auto mb-2 border-4 hidden" style="border-color: ${primaryColor};">
+                                    <div id="uploadPlaceholder" class="w-32 h-32 mx-auto rounded-full flex items-center justify-center mb-2" style="background-color: ${primaryColor}22; border: 3px dashed ${primaryColor};">
+                                        <span style="font-size: ${baseSize * 2}px;">📷</span>
+                                    </div>
+                                    <input type="file" id="fotoProfilAdmin" accept="image/*" class="hidden">
+                                    <button type="button" id="btnUploadFoto" class="px-4 py-2 rounded-lg text-sm font-medium" style="background-color: ${primaryColor}; color: ${secondaryColor};">
+                                        Pilih Foto
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label for="adminUsername" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Username</label>
+                                <input 
+                                    type="text" 
+                                    id="adminUsername" 
+                                    required
+                                    class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33; background-color: ${secondaryColor};"
+                                    placeholder="Username admin"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="adminPassword" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Password</label>
+                                <input 
+                                    type="password" 
+                                    id="adminPassword" 
+                                    required
+                                    class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33; background-color: ${secondaryColor};"
+                                    placeholder="Password admin"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="adminNama" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Nama Lengkap</label>
+                                <input 
+                                    type="text" 
+                                    id="adminNama" 
+                                    required
+                                    class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33; background-color: ${secondaryColor};"
+                                    placeholder="Nama lengkap admin"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="adminJabatan" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Jabatan</label>
+                                <input 
+                                    type="text" 
+                                    id="adminJabatan" 
+                                    required
+                                    class="w-full px-4 py-3 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33; background-color: ${secondaryColor};"
+                                    placeholder="Contoh: Kepala Sekolah"
+                                />
+                            </div>
+                            
+                            <button 
+                                type="submit" 
+                                id="submitAdminBtn"
+                                class="w-full py-3 rounded-lg font-semibold transition-all"
+                                style="background-color: ${primaryColor}; color: ${secondaryColor}; font-size: ${baseSize}px;"
+                            >
+                                Buat Akun Admin
+                            </button>
+                            
+                            <button 
+                                type="button"
+                                id="btnBackToLogin"
+                                class="w-full py-3 rounded-lg font-semibold transition-all"
+                                style="background-color: transparent; color: ${primaryColor}; border: 2px solid ${primaryColor}; font-size: ${baseSize}px;"
+                            >
+                                Kembali
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAdminDashboard(namaSekolah, headerAbsen, primaryColor, secondaryColor, textColor, surfaceColor, accentColor, baseSize) {
+            const users = allUsers.filter(u => u.role === 'guru');
+            
+            return `
+                <div class="h-full w-full flex flex-col" style="background-color: ${surfaceColor};">
+                    <header class="shadow-md p-4" style="background-color: ${primaryColor};">
+                        <div class="max-w-7xl mx-auto flex justify-between items-center">
+                            <div class="flex items-center gap-4">
+                                <img src="${LOGO_URL}" alt="Logo" class="w-12 h-12 rounded-full" onerror="this.style.display='none';">
+                                <div>
+                                    <h1 class="font-bold" style="font-size: ${baseSize * 1.25}px; color: ${secondaryColor};">${namaSekolah}</h1>
+                                    <p style="font-size: ${baseSize * 0.75}px; color: ${secondaryColor}cc;">Dashboard Admin</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <button id="btnProfileAdmin" class="flex items-center gap-2 px-4 py-2 rounded-lg hover:opacity-80 transition-opacity" style="background-color: ${secondaryColor}22; color: ${secondaryColor};">
+                                    ${currentUser?.foto_profil ? `<img src="${currentUser.foto_profil}" alt="Profil" class="w-8 h-8 rounded-full object-cover">` : '<span style="font-size: ${baseSize * 1.25}px;">👤</span>'}
+                                    <span style="font-size: ${baseSize * 0.875}px;">${currentUser?.nama_lengkap || 'Admin'}</span>
+                                </button>
+                                <button id="btnLogout" class="px-4 py-2 rounded-lg font-medium hover:opacity-80 transition-opacity" style="background-color: ${secondaryColor}; color: ${primaryColor}; font-size: ${baseSize * 0.875}px;">
+                                    Keluar
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+                    
+                    <main class="flex-1 overflow-auto p-6">
+                        <div class="max-w-7xl mx-auto">
+                            <div class="mb-6">
+                                <h2 class="font-bold mb-4" style="font-size: ${baseSize * 1.5}px; color: ${textColor};">Manajemen Pengguna</h2>
+                                
+                                <div class="flex gap-4 mb-4">
+                                    <button id="btnTambahUser" class="px-6 py-3 rounded-lg font-semibold shadow-md hover:shadow-lg transition-all" style="background-color: ${primaryColor}; color: ${secondaryColor}; font-size: ${baseSize * 0.875}px;">
+                                        ➕ Tambah Guru Manual
+                                    </button>
+                                    <button id="btnImportUser" class="px-6 py-3 rounded-lg font-semibold shadow-md hover:shadow-lg transition-all" style="background-color: ${accentColor}; color: ${secondaryColor}; font-size: ${baseSize * 0.875}px;">
+                                        📥 Import Data
+                                    </button>
+                                    <button id="btnDownloadTemplate" class="px-6 py-3 rounded-lg font-semibold shadow-md hover:shadow-lg transition-all" style="background-color: transparent; color: ${primaryColor}; border: 2px solid ${primaryColor}; font-size: ${baseSize * 0.875}px;">
+                                        📄 Download Template
+                                    </button>
+                                </div>
+                                
+                                <div class="p-6 rounded-xl shadow-md" style="background-color: ${secondaryColor};">
+                                    <h3 class="font-semibold mb-4" style="font-size: ${baseSize * 1.125}px; color: ${textColor};">Daftar Guru & Tenaga Pengajar (${users.length})</h3>
+                                    
+                                    ${users.length === 0 ? `
+                                        <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">Belum ada guru yang terdaftar.</p>
+                                    ` : `
+                                        <div class="overflow-x-auto">
+                                            <table class="w-full">
+                                                <thead>
+                                                    <tr style="border-bottom: 2px solid ${surfaceColor};">
+                                                        <th class="text-left p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Foto</th>
+                                                        <th class="text-left p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Nama</th>
+                                                        <th class="text-left p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Username</th>
+                                                        <th class="text-left p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Jabatan</th>
+                                                        <th class="text-left p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Aksi</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    ${users.map(user => `
+                                                        <tr style="border-bottom: 1px solid ${surfaceColor};">
+                                                            <td class="p-3">
+                                                                ${user.foto_profil ? `<img src="${user.foto_profil}" alt="${user.nama_lengkap}" class="w-10 h-10 rounded-full object-cover">` : `<div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: ${primaryColor}22;"><span>👤</span></div>`}
+                                                            </td>
+                                                            <td class="p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">${user.nama_lengkap}</td>
+                                                            <td class="p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">${user.username}</td>
+                                                            <td class="p-3" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">${user.jabatan}</td>
+                                                            <td class="p-3">
+                                                                <button class="btn-delete-user px-3 py-1 rounded text-sm font-medium" data-userid="${user.__backendId}" style="background-color: #ef4444; color: ${secondaryColor};">
+                                                                    Hapus
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    `).join('')}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+                </div>
+                
+                <div id="modalTambahUser" class="hidden fixed inset-0 flex items-center justify-center p-4 z-50" style="background-color: rgba(0,0,0,0.5);">
+                    <div class="w-full max-w-md p-6 rounded-xl shadow-2xl" style="background-color: ${secondaryColor};">
+                        <h3 class="font-bold mb-4" style="font-size: ${baseSize * 1.25}px; color: ${textColor};">Tambah Guru Baru</h3>
+                        
+                        <form id="formTambahUser" class="space-y-4">
+                            <div class="text-center mb-4">
+                                <div class="relative inline-block">
+                                    <img id="previewFotoGuru" src="" alt="Foto Profil" class="profile-pic-preview mx-auto mb-2 border-4 hidden" style="border-color: ${primaryColor};">
+                                    <div id="uploadPlaceholderGuru" class="w-32 h-32 mx-auto rounded-full flex items-center justify-center mb-2" style="background-color: ${primaryColor}22; border: 3px dashed ${primaryColor};">
+                                        <span style="font-size: ${baseSize * 2}px;">📷</span>
+                                    </div>
+                                    <input type="file" id="fotoProfilGuru" accept="image/*" class="hidden">
+                                    <button type="button" id="btnUploadFotoGuru" class="px-4 py-2 rounded-lg text-sm font-medium" style="background-color: ${primaryColor}; color: ${secondaryColor};">
+                                        Pilih Foto
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label for="guruUsername" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Username</label>
+                                <input 
+                                    type="text" 
+                                    id="guruUsername" 
+                                    required
+                                    class="w-full px-4 py-2 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33;"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="guruPassword" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Password</label>
+                                <input 
+                                    type="password" 
+                                    id="guruPassword" 
+                                    required
+                                    class="w-full px-4 py-2 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33;"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="guruNama" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Nama Lengkap</label>
+                                <input 
+                                    type="text" 
+                                    id="guruNama" 
+                                    required
+                                    class="w-full px-4 py-2 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33;"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label for="guruJabatan" class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Jabatan</label>
+                                <input 
+                                    type="text" 
+                                    id="guruJabatan" 
+                                    required
+                                    class="w-full px-4 py-2 rounded-lg border-2 focus:outline-none"
+                                    style="font-size: ${baseSize * 0.875}px; border-color: ${primaryColor}33;"
+                                    placeholder="Contoh: Guru Kelas 1A"
+                                />
+                            </div>
+                            
+                            <div class="flex gap-2">
+                                <button 
+                                    type="submit" 
+                                    id="submitGuruBtn"
+                                    class="flex-1 py-2 rounded-lg font-semibold"
+                                    style="background-color: ${primaryColor}; color: ${secondaryColor}; font-size: ${baseSize * 0.875}px;"
+                                >
+                                    Simpan
+                                </button>
+                                <button 
+                                    type="button"
+                                    id="btnCloseModal"
+                                    class="flex-1 py-2 rounded-lg font-semibold"
+                                    style="background-color: ${surfaceColor}; color: ${textColor}; font-size: ${baseSize * 0.875}px;"
+                                >
+                                    Batal
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderUserDashboard(namaSekolah, headerAbsen, primaryColor, secondaryColor, textColor, surfaceColor, accentColor, baseSize) {
+            const today = new Date();
+            const todayStr = today.toISOString().split('T')[0];
+            const userAbsensiToday = allAbsensi.filter(a => 
+                a.user_id === currentUser.__backendId && 
+                a.tanggal === todayStr
+            );
+            
+            const absenMasuk = userAbsensiToday.find(a => a.jenis === 'masuk');
+            const absenPulang = userAbsensiToday.find(a => a.jenis === 'pulang');
+            
+            const canAbsenMasuk = cekWaktuAbsen('masuk');
+            const canAbsenPulang = cekWaktuAbsen('pulang');
+            
+            const userHistory = allAbsensi
+                .filter(a => a.user_id === currentUser.__backendId)
+                .sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal))
+                .slice(0, 10);
+            
+            return `
+                <div class="h-full w-full flex flex-col" style="background-color: ${surfaceColor};">
+                    <header class="shadow-md p-4" style="background-color: ${primaryColor};">
+                        <div class="max-w-7xl mx-auto flex justify-between items-center">
+                            <div class="flex items-center gap-4">
+                                <img src="${LOGO_URL}" alt="Logo" class="w-12 h-12 rounded-full" onerror="this.style.display='none';">
+                                <div>
+                                    <h1 class="font-bold" style="font-size: ${baseSize * 1.25}px; color: ${secondaryColor};">${namaSekolah}</h1>
+                                    <p style="font-size: ${baseSize * 0.75}px; color: ${secondaryColor}cc;">${headerAbsen}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <button id="btnProfileUser" class="flex items-center gap-2 px-4 py-2 rounded-lg hover:opacity-80 transition-opacity" style="background-color: ${secondaryColor}22; color: ${secondaryColor};">
+                                    ${currentUser?.foto_profil ? `<img src="${currentUser.foto_profil}" alt="Profil" class="w-8 h-8 rounded-full object-cover">` : '<span style="font-size: ${baseSize * 1.25}px;">👤</span>'}
+                                    <span style="font-size: ${baseSize * 0.875}px;">${currentUser?.nama_lengkap || 'Guru'}</span>
+                                </button>
+                                <button id="btnLogout" class="px-4 py-2 rounded-lg font-medium hover:opacity-80 transition-opacity" style="background-color: ${secondaryColor}; color: ${primaryColor}; font-size: ${baseSize * 0.875}px;">
+                                    Keluar
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+                    
+                    <main class="flex-1 overflow-auto p-6">
+                        <div class="max-w-4xl mx-auto space-y-6">
+                            <div class="grid md:grid-cols-2 gap-6">
+                                <div class="p-6 rounded-xl shadow-md" style="background-color: ${secondaryColor};">
+                                    <h3 class="font-semibold mb-4" style="font-size: ${baseSize * 1.125}px; color: ${textColor};">Absen Masuk</h3>
+                                    
+                                    ${absenMasuk ? `
+                                        <div class="flex items-center gap-3 p-4 rounded-lg mb-4" style="background-color: ${accentColor}22;">
+                                            <span style="font-size: ${baseSize * 2}px;">✅</span>
+                                            <div>
+                                                <p class="font-semibold" style="font-size: ${baseSize}px; color: ${textColor};">Sudah Absen</p>
+                                                <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">Jam: ${absenMasuk.jam}</p>
+                                            </div>
+                                        </div>
+                                    ` : `
+                                        ${canAbsenMasuk.dapat ? `
+                                            <button id="btnAbsenMasuk" class="w-full py-4 rounded-lg font-semibold shadow-md hover:shadow-lg transition-all" style="background-color: ${accentColor}; color: ${secondaryColor}; font-size: ${baseSize}px;">
+                                                📍 Absen Masuk Sekarang
+                                            </button>
+                                        ` : `
+                                            <div class="p-4 rounded-lg" style="background-color: ${surfaceColor};">
+                                                <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">${canAbsenMasuk.pesan}</p>
+                                            </div>
+                                        `}
+                                    `}
+                                </div>
+                                
+                                <div class="p-6 rounded-xl shadow-md" style="background-color: ${secondaryColor};">
+                                    <h3 class="font-semibold mb-4" style="font-size: ${baseSize * 1.125}px; color: ${textColor};">Absen Pulang</h3>
+                                    
+                                    ${absenPulang ? `
+                                        <div class="flex items-center gap-3 p-4 rounded-lg mb-4" style="background-color: ${accentColor}22;">
+                                            <span style="font-size: ${baseSize * 2}px;">✅</span>
+                                            <div>
+                                                <p class="font-semibold" style="font-size: ${baseSize}px; color: ${textColor};">Sudah Absen</p>
+                                                <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">Jam: ${absenPulang.jam}</p>
+                                            </div>
+                                        </div>
+                                    ` : `
+                                        ${canAbsenPulang.dapat ? `
+                                            <button id="btnAbsenPulang" class="w-full py-4 rounded-lg font-semibold shadow-md hover:shadow-lg transition-all" style="background-color: ${primaryColor}; color: ${secondaryColor}; font-size: ${baseSize}px;">
+                                                📍 Absen Pulang Sekarang
+                                            </button>
+                                        ` : `
+                                            <div class="p-4 rounded-lg" style="background-color: ${surfaceColor};">
+                                                <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">${canAbsenPulang.pesan}</p>
+                                            </div>
+                                        `}
+                                    `}
+                                </div>
+                            </div>
+                            
+                            <div class="p-6 rounded-xl shadow-md" style="background-color: ${secondaryColor};">
+                                <h3 class="font-semibold mb-4" style="font-size: ${baseSize * 1.125}px; color: ${textColor};">Riwayat Absensi</h3>
+                                
+                                ${userHistory.length === 0 ? `
+                                    <p style="font-size: ${baseSize * 0.875}px; color: ${textColor}99;">Belum ada riwayat absensi.</p>
+                                ` : `
+                                    <div class="space-y-3">
+                                        ${userHistory.map(absen => `
+                                            <div class="flex justify-between items-center p-3 rounded-lg" style="background-color: ${surfaceColor};">
+                                                <div>
+                                                    <p class="font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">${formatTanggal(absen.tanggal)}</p>
+                                                    <p style="font-size: ${baseSize * 0.75}px; color: ${textColor}99;">${absen.jenis === 'masuk' ? 'Absen Masuk' : 'Absen Pulang'}</p>
+                                                </div>
+                                                <div class="text-right">
+                                                    <p class="font-semibold" style="font-size: ${baseSize}px; color: ${textColor};">${absen.jam}</p>
+                                                </div>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                `}
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            `;
+        }
+
+        function renderProfileView(namaSekolah, primaryColor, secondaryColor, textColor, surfaceColor, baseSize) {
+            return `
+                <div class="h-full w-full flex flex-col overflow-auto" style="background-color: ${surfaceColor};">
+                    <header class="shadow-md p-4" style="background-color: ${primaryColor};">
+                        <div class="max-w-7xl mx-auto flex justify-between items-center">
+                            <div class="flex items-center gap-4">
+                                <img src="${LOGO_URL}" alt="Logo" class="w-12 h-12 rounded-full" onerror="this.style.display='none';">
+                                <h1 class="font-bold" style="font-size: ${baseSize * 1.25}px; color: ${secondaryColor};">Profil Saya</h1>
+                            </div>
+                            <button id="btnBackFromProfile" class="px-4 py-2 rounded-lg font-medium hover:opacity-80 transition-opacity" style="background-color: ${secondaryColor}; color: ${primaryColor}; font-size: ${baseSize * 0.875}px;">
+                                ← Kembali
+                            </button>
+                        </div>
+                    </header>
+                    
+                    <main class="flex-1 p-6">
+                        <div class="max-w-2xl mx-auto">
+                            <div class="p-8 rounded-xl shadow-md" style="background-color: ${secondaryColor};">
+                                <div class="text-center mb-6">
+                                    <div class="relative inline-block mb-4">
+                                        ${currentUser?.foto_profil ? `
+                                            <img id="currentProfilePic" src="${currentUser.foto_profil}" alt="Foto Profil" class="w-32 h-32 rounded-full object-cover mx-auto border-4" style="border-color: ${primaryColor};">
+                                        ` : `
+                                            <div id="currentProfilePic" class="w-32 h-32 rounded-full mx-auto flex items-center justify-center border-4" style="background-color: ${primaryColor}22; border-color: ${primaryColor};">
+                                                <span style="font-size: ${baseSize * 3}px;">👤</span>
+                                            </div>
+                                        `}
+                                    </div>
+                                    
+                                    <input type="file" id="updateFotoProfil" accept="image/*" class="hidden">
+                                    <button id="btnUpdateFoto" class="px-6 py-2 rounded-lg font-medium hover:opacity-80 transition-opacity" style="background-color: ${primaryColor}; color: ${secondaryColor}; font-size: ${baseSize * 0.875}px;">
+                                        Ubah Foto Profil
+                                    </button>
+                                </div>
+                                
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Nama Lengkap</label>
+                                        <p class="p-3 rounded-lg" style="background-color: ${surfaceColor}; font-size: ${baseSize}px; color: ${textColor};">${currentUser?.nama_lengkap || '-'}</p>
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Username</label>
+                                        <p class="p-3 rounded-lg" style="background-color: ${surfaceColor}; font-size: ${baseSize}px; color: ${textColor};">${currentUser?.username || '-'}</p>
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Jabatan</label>
+                                        <p class="p-3 rounded-lg" style="background-color: ${surfaceColor}; font-size: ${baseSize}px; color: ${textColor};">${currentUser?.jabatan || '-'}</p>
+                                    </div>
+                                    
+                                    <div>
+                                        <label class="block mb-2 font-medium" style="font-size: ${baseSize * 0.875}px; color: ${textColor};">Role</label>
+                                        <p class="p-3 rounded-lg" style="background-color: ${surfaceColor}; font-size: ${baseSize}px; color: ${textColor};">${currentUser?.role === 'admin' ? 'Administrator' : 'Guru/Tenaga Pengajar'}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+                </div>
+            `;
+        }
+
+        function setupEventListeners() {
+            const loginForm = document.getElementById('loginForm');
+            if (loginForm) {
+                loginForm.addEventListener('submit', handleLogin);
+            }
+            
+            const registerAdminForm = document.getElementById('registerAdminForm');
+            if (registerAdminForm) {
+                registerAdminForm.addEventListener('submit', handleRegisterAdmin);
+            }
+            
+            const btnRegisterAdmin = document.getElementById('btnRegisterAdmin');
+            if (btnRegisterAdmin) {
+                btnRegisterAdmin.addEventListener('click', () => {
+                    currentView = 'register_admin';
+                    render();
+                });
+            }
+            
+            const btnBackToLogin = document.getElementById('btnBackToLogin');
+            if (btnBackToLogin) {
+                btnBackToLogin.addEventListener('click', () => {
+                    currentView = 'login';
+                    render();
+                });
+            }
+            
+            const btnLogout = document.getElementById('btnLogout');
+            if (btnLogout) {
+                btnLogout.addEventListener('click', () => {
+                    currentUser = null;
+                    currentView = 'login';
+                    render();
+                });
+            }
+            
+            const btnUploadFoto = document.getElementById('btnUploadFoto');
+            if (btnUploadFoto) {
+                btnUploadFoto.addEventListener('click', () => {
+                    document.getElementById('fotoProfilAdmin').click();
+                });
+            }
+            
+            const fotoProfilAdmin = document.getElementById('fotoProfilAdmin');
+            if (fotoProfilAdmin) {
+                fotoProfilAdmin.addEventListener('change', handleFotoPreview);
+            }
+            
+            const btnTambahUser = document.getElementById('btnTambahUser');
+            if (btnTambahUser) {
+                btnTambahUser.addEventListener('click', () => {
+                    document.getElementById('modalTambahUser').classList.remove('hidden');
+                });
+            }
+            
+            const btnCloseModal = document.getElementById('btnCloseModal');
+            if (btnCloseModal) {
+                btnCloseModal.addEventListener('click', () => {
+                    document.getElementById('modalTambahUser').classList.add('hidden');
+                    document.getElementById('formTambahUser').reset();
+                    document.getElementById('previewFotoGuru').classList.add('hidden');
+                    document.getElementById('uploadPlaceholderGuru').classList.remove('hidden');
+                });
+            }
+            
+            const formTambahUser = document.getElementById('formTambahUser');
+            if (formTambahUser) {
+                formTambahUser.addEventListener('submit', handleTambahUser);
+            }
+            
+            const btnUploadFotoGuru = document.getElementById('btnUploadFotoGuru');
+            if (btnUploadFotoGuru) {
+                btnUploadFotoGuru.addEventListener('click', () => {
+                    document.getElementById('fotoProfilGuru').click();
+                });
+            }
+            
+            const fotoProfilGuru = document.getElementById('fotoProfilGuru');
+            if (fotoProfilGuru) {
+                fotoProfilGuru.addEventListener('change', handleFotoPreviewGuru);
+            }
+            
+            const deleteButtons = document.querySelectorAll('.btn-delete-user');
+            deleteButtons.forEach(btn => {
+                btn.addEventListener('click', handleDeleteUser);
+            });
+            
+            const btnDownloadTemplate = document.getElementById('btnDownloadTemplate');
+            if (btnDownloadTemplate) {
+                btnDownloadTemplate.addEventListener('click', downloadTemplate);
+            }
+            
+            const btnAbsenMasuk = document.getElementById('btnAbsenMasuk');
+            if (btnAbsenMasuk) {
+                btnAbsenMasuk.addEventListener('click', () => handleAbsen('masuk'));
+            }
+            
+            const btnAbsenPulang = document.getElementById('btnAbsenPulang');
+            if (btnAbsenPulang) {
+                btnAbsenPulang.addEventListener('click', () => handleAbsen('pulang'));
+            }
+            
+            const btnProfileAdmin = document.getElementById('btnProfileAdmin');
+            if (btnProfileAdmin) {
+                btnProfileAdmin.addEventListener('click', () => {
+                    currentView = 'profile';
+                    render();
+                });
+            }
+            
+            const btnProfileUser = document.getElementById('btnProfileUser');
+            if (btnProfileUser) {
+                btnProfileUser.addEventListener('click', () => {
+                    currentView = 'profile';
+                    render();
+                });
+            }
+            
+            const btnBackFromProfile = document.getElementById('btnBackFromProfile');
+            if (btnBackFromProfile) {
+                btnBackFromProfile.addEventListener('click', () => {
+                    currentView = currentUser.role === 'admin' ? 'dashboard_admin' : 'dashboard_user';
+                    render();
+                });
+            }
+            
+            const btnUpdateFoto = document.getElementById('btnUpdateFoto');
+            if (btnUpdateFoto) {
+                btnUpdateFoto.addEventListener('click', () => {
+                    document.getElementById('updateFotoProfil').click();
+                });
+            }
+            
+            const updateFotoProfil = document.getElementById('updateFotoProfil');
+            if (updateFotoProfil) {
+                updateFotoProfil.addEventListener('change', handleUpdateFotoProfil);
+            }
+        }
+
+        function handleFotoPreview(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const preview = document.getElementById('previewFoto');
+                    const placeholder = document.getElementById('uploadPlaceholder');
+                    preview.src = event.target.result;
+                    preview.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function handleFotoPreviewGuru(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const preview = document.getElementById('previewFotoGuru');
+                    const placeholder = document.getElementById('uploadPlaceholderGuru');
+                    preview.src = event.target.result;
+                    preview.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            const user = allUsers.find(u => u.username === username && u.password === password);
+            
+            if (user) {
+                currentUser = user;
+                currentView = user.role === 'admin' ? 'dashboard_admin' : 'dashboard_user';
+                render();
+            } else {
+                showToast('Username atau password salah', 'error');
+            }
+        }
+
+        async function handleRegisterAdmin(e) {
+            e.preventDefault();
+            
+            const submitBtn = document.getElementById('submitAdminBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<div class="loading-spinner mx-auto"></div>';
+            
+            const username = document.getElementById('adminUsername').value;
+            const password = document.getElementById('adminPassword').value;
+            const nama = document.getElementById('adminNama').value;
+            const jabatan = document.getElementById('adminJabatan').value;
+            const fotoInput = document.getElementById('fotoProfilAdmin');
+            
+            let fotoBase64 = '';
+            if (fotoInput.files[0]) {
+                fotoBase64 = await fileToBase64(fotoInput.files[0]);
+            }
+            
+            const result = await window.dataSdk.create({
+                username: username,
+                password: password,
+                nama_lengkap: nama,
+                jabatan: jabatan,
+                role: 'admin',
+                foto_profil: fotoBase64,
+                created_at: new Date().toISOString()
+            });
+            
+            if (result.isOk) {
+                showToast('Akun admin berhasil dibuat', 'success');
+                currentView = 'login';
+            } else {
+                showToast('Gagal membuat akun admin', 'error');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Buat Akun Admin';
+            }
+        }
+
+        async function handleTambahUser(e) {
+            e.preventDefault();
+            
+            if (allUsers.length >= 999) {
+                showToast('Batas maksimum 999 pengguna telah tercapai', 'error');
+                return;
+            }
+            
+            const submitBtn = document.getElementById('submitGuruBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<div class="loading-spinner mx-auto"></div>';
+            
+            const username = document.getElementById('guruUsername').value;
+            const password = document.getElementById('guruPassword').value;
+            const nama = document.getElementById('guruNama').value;
+            const jabatan = document.getElementById('guruJabatan').value;
+            const fotoInput = document.getElementById('fotoProfilGuru');
+            
+            let fotoBase64 = '';
+            if (fotoInput.files[0]) {
+                fotoBase64 = await fileToBase64(fotoInput.files[0]);
+            }
+            
+            const result = await window.dataSdk.create({
+                username: username,
+                password: password,
+                nama_lengkap: nama,
+                jabatan: jabatan,
+                role: 'guru',
+                foto_profil: fotoBase64,
+                created_at: new Date().toISOString()
+            });
+            
+            if (result.isOk) {
+                showToast('Guru berhasil ditambahkan', 'success');
+                document.getElementById('modalTambahUser').classList.add('hidden');
+                document.getElementById('formTambahUser').reset();
+            } else {
+                showToast('Gagal menambahkan guru', 'error');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Simpan';
+            }
+        }
+
+        async function handleDeleteUser(e) {
+            const userId = e.target.getAttribute('data-userid');
+            const user = allUsers.find(u => u.__backendId === userId);
+            
+            if (!user) return;
+            
+            const deleteBtn = e.target;
+            const originalText = deleteBtn.textContent;
+            
+            if (deleteBtn.textContent === 'Hapus') {
+                deleteBtn.textContent = 'Konfirmasi?';
+                deleteBtn.style.backgroundColor = '#dc2626';
+                
+                setTimeout(() => {
+                    if (deleteBtn.textContent === 'Konfirmasi?') {
+                        deleteBtn.textContent = originalText;
+                        deleteBtn.style.backgroundColor = '#ef4444';
+                    }
+                }, 3000);
+                return;
+            }
+            
+            deleteBtn.disabled = true;
+            deleteBtn.innerHTML = '<div class="loading-spinner mx-auto"></div>';
+            
+            const result = await window.dataSdk.delete(user);
+            
+            if (result.isOk) {
+                showToast('Guru berhasil dihapus', 'success');
+            } else {
+                showToast('Gagal menghapus guru', 'error');
+            }
+        }
+
+        async function handleUpdateFotoProfil(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const fotoBase64 = await fileToBase64(file);
+            
+            const updatedUser = { ...currentUser, foto_profil: fotoBase64 };
+            
+            const result = await window.dataSdk.update(updatedUser);
+            
+            if (result.isOk) {
+                currentUser = updatedUser;
+                showToast('Foto profil berhasil diubah', 'success');
+                
+                const profilePic = document.getElementById('currentProfilePic');
+                if (profilePic) {
+                    if (profilePic.tagName === 'IMG') {
+                        profilePic.src = fotoBase64;
+                    } else {
+                        profilePic.outerHTML = `<img id="currentProfilePic" src="${fotoBase64}" alt="Foto Profil" class="w-32 h-32 rounded-full object-cover mx-auto border-4">`;
+                    }
+                }
+            } else {
+                showToast('Gagal mengubah foto profil', 'error');
+            }
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleAbsen(jenis) {
+            const btnId = jenis === 'masuk' ? 'btnAbsenMasuk' : 'btnAbsenPulang';
+            const btn = document.getElementById(btnId);
+            
+            btn.disabled = true;
+            btn.innerHTML = '<div class="loading-spinner mx-auto"></div>';
+            
+            if (currentUser.role !== 'admin' && currentUser.jabatan.toLowerCase() !== 'kepala sekolah') {
+                const posisi = await getGeolocation();
+                if (!posisi) {
+                    showToast('Lokasi tidak tersedia', 'error');
+                    btn.disabled = false;
+                    btn.innerHTML = jenis === 'masuk' ? '📍 Absen Masuk Sekarang' : '📍 Absen Pulang Sekarang';
+                    return;
+                }
+                
+                const jarak = hitungJarak(
+                    posisi.latitude,
+                    posisi.longitude,
+                    SCHOOL_LOCATION.lat,
+                    SCHOOL_LOCATION.lng
+                );
+                
+                if (jarak > SCHOOL_LOCATION.radius) {
+                    showToast('Anda harus berada di lokasi sekolah untuk absen', 'error');
+                    btn.disabled = false;
+                    btn.innerHTML = jenis === 'masuk' ? '📍 Absen Masuk Sekarang' : '📍 Absen Pulang Sekarang';
+                    return;
+                }
+            }
+            
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+            const jam = now.toTimeString().split(' ')[0].substring(0, 5);
+            
+            const result = await window.dataSdk.create({
+                user_id: currentUser.__backendId,
+                tanggal: today,
+                jam: jam,
+                jenis: jenis,
+                created_at: now.toISOString()
+            });
+            
+            if (result.isOk) {
+                showToast(`Absen ${jenis} berhasil dicatat`, 'success');
+            } else {
+                showToast(`Gagal mencatat absen ${jenis}`, 'error');
+            }
+        }
+
+        function cekWaktuAbsen(jenis) {
+            const now = new Date();
+            const hari = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'][now.getDay()];
+            const jam = now.getHours();
+            const menit = now.getMinutes();
+            const waktuSekarang = `${String(jam).padStart(2, '0')}:${String(menit).padStart(2, '0')}`;
+            
+            if (jenis === 'masuk') {
+                if (hari === 'minggu') {
+                    return { dapat: false, pesan: 'Absen masuk tidak tersedia di hari Minggu' };
+                }
+                
+                const jadwal = JADWAL_ABSEN.masuk[hari];
+                if (!jadwal) {
+                    return { dapat: false, pesan: 'Tidak ada jadwal absen untuk hari ini' };
+                }
+                
+                if (waktuSekarang >= jadwal.start && waktuSekarang <= jadwal.end) {
+                    return { dapat: true, pesan: '' };
+                } else {
+                    return { dapat: false, pesan: `Absen masuk hanya tersedia jam ${jadwal.start} - ${jadwal.end} WITA` };
+                }
+            } else {
+                if (waktuSekarang >= JADWAL_ABSEN.pulang.start && waktuSekarang <= JADWAL_ABSEN.pulang.end) {
+                    return { dapat: true, pesan: '' };
+                } else {
+                    return { dapat: false, pesan: `Absen pulang hanya tersedia jam ${JADWAL_ABSEN.pulang.start} - ${JADWAL_ABSEN.pulang.end} WITA` };
+                }
+            }
+        }
+
+        function getGeolocation() {
+            return new Promise((resolve) => {
+                if (!navigator.geolocation) {
+                    resolve(null);
+                    return;
+                }
+                
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        resolve({
+                            latitude: position.coords.latitude,
+                            longitude: position.coords.longitude
+                        });
+                    },
+                    () => {
+                        resolve(null);
+                    }
+                );
+            });
+        }
+
+        function hitungJarak(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const φ1 = lat1 * Math.PI / 180;
+            const φ2 = lat2 * Math.PI / 180;
+            const Δφ = (lat2 - lat1) * Math.PI / 180;
+            const Δλ = (lon2 - lon1) * Math.PI / 180;
+
+            const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                    Math.cos(φ1) * Math.cos(φ2) *
+                    Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+            return R * c;
+        }
+
+        function formatTanggal(dateStr) {
+            const date = new Date(dateStr);
+            const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][date.getDay()];
+            const tanggal = date.getDate();
+            const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'][date.getMonth()];
+            const tahun = date.getFullYear();
+            
+            return `${hari}, ${tanggal} ${bulan} ${tahun}`;
+        }
+
+        function downloadTemplate() {
+            const csv = 'username,password,nama_lengkap,jabatan\n' +
+                       'guru001,password123,Nama Guru,Guru Kelas 1A\n' +
+                       'guru002,password456,Nama Guru 2,Guru Matematika';
+            
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'template_guru.csv';
+            a.click();
+            window.URL.revokeObjectURL(url);
+            
+            showToast('Template berhasil diunduh', 'success');
+        }
+
+        function showToast(message, type) {
+            const toast = document.createElement('div');
+            toast.textContent = message;
+            toast.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 16px 24px;
+                border-radius: 8px;
+                color: white;
+                font-weight: 600;
+                z-index: 9999;
+                animation: slideIn 0.3s ease-out;
+                background-color: ${type === 'success' ? '#10b981' : '#ef4444'};
+            `;
+            
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.animation = 'slideOut 0.3s ease-in';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        if (window.elementSdk) {
+            window.elementSdk.init({
+                defaultConfig,
+                onConfigChange: async (config) => {
+                    render();
+                },
+                mapToCapabilities: (config) => ({
+                    recolorables: [
+                        {
+                            get: () => config.primary_color || defaultConfig.primary_color,
+                            set: (value) => {
+                                config.primary_color = value;
+                                window.elementSdk.setConfig({ primary_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.secondary_color || defaultConfig.secondary_color,
+                            set: (value) => {
+                                config.secondary_color = value;
+                                window.elementSdk.setConfig({ secondary_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.text_color || defaultConfig.text_color,
+                            set: (value) => {
+                                config.text_color = value;
+                                window.elementSdk.setConfig({ text_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.surface_color || defaultConfig.surface_color,
+                            set: (value) => {
+                                config.surface_color = value;
+                                window.elementSdk.setConfig({ surface_color: value });
+                            }
+                        },
+                        {
+                            get: () => config.accent_color || defaultConfig.accent_color,
+                            set: (value) => {
+                                config.accent_color = value;
+                                window.elementSdk.setConfig({ accent_color: value });
+                            }
+                        }
+                    ],
+                    borderables: [],
+                    fontEditable: {
+                        get: () => config.font_family || defaultConfig.font_family,
+                        set: (value) => {
+                            config.font_family = value;
+                            window.elementSdk.setConfig({ font_family: value });
+                        }
+                    },
+                    fontSizeable: {
+                        get: () => config.font_size || defaultConfig.font_size,
+                        set: (value) => {
+                            config.font_size = value;
+                            window.elementSdk.setConfig({ font_size: value });
+                        }
+                    }
+                }),
+                mapToEditPanelValues: (config) => new Map([
+                    ['nama_sekolah', config.nama_sekolah || defaultConfig.nama_sekolah],
+                    ['alamat_sekolah', config.alamat_sekolah || defaultConfig.alamat_sekolah],
+                    ['header_absen', config.header_absen || defaultConfig.header_absen]
+                ])
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeApp);
+    </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9b078fb5c4642035',t:'MTc2NjE1NDI0My4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
